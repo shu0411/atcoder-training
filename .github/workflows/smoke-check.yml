@@ -1,0 +1,34 @@
+# 依存更新(Dependabot など)を取り込む前に、開発用の道具が
+# インストールでき、最低限動くかを確かめる
+name: Smoke check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      - name: scipy を読み込める
+        run: uv run --locked python -c "import scipy, numpy; print(scipy.__version__)"
+      - name: black で整形できる
+        run: echo 'x=1' | uv run --locked black -
+      - name: Jupyter 一式が起動できる
+        run: |
+          uv run --locked jupyter lab --version
+          uv run --locked jupyter notebook --version
+          uv run --locked python -c "import jupyter_server.serverapp, tornado, bs4, urllib3"
+      - name: ノートブックを実行できる
+        run: |
+          uv run --locked python -c "import nbformat; nb = nbformat.v4.new_notebook(); nb.cells.append(nbformat.v4.new_code_cell('import scipy\nprint(1 + 1)')); nbformat.write(nb, '/tmp/smoke.ipynb')"
+          uv run --locked jupyter nbconvert --to notebook --execute /tmp/smoke.ipynb --output /tmp/smoke_out.ipynb
